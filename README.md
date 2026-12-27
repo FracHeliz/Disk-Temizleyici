@@ -1,23 +1,22 @@
 # Yinelenen Dosya Temizleyici
 
-Seçtiğiniz klasör, disk veya bölümdeki **aynı fotoğraf ve belgeleri** (içeriği birebir aynı dosyaları) bulur, gruplar halinde gösterir ve tek tuşla temizler.
+Seçtiğiniz klasör veya diskteki **aynı fotoğraf ve belgeleri** bulur, gruplar halinde gösterir ve tek tuşla temizler.
 
-## Nasıl çalışır
-- Dosyalar önce boyuta, sonra ilk 64 KB'a, en son tam SHA-256 özetine göre karşılaştırılır. Yalnızca içeriği birebir aynı dosyalar yinelenen sayılır (isim farklı olsa da).
-- Her gruptan bir kopya (en kısa yollu) otomatik olarak **tutulur**; kalanlar silinmek üzere işaretlenir. Çift tıklayarak değiştirebilirsiniz.
-- Silme **varsayılan olarak çöp kutusuna** yapılır (geri alınabilir). Kalıcı silme ayrı bir seçenektir.
-- Bir grubun tüm kopyaları asla silinmez. Windows, Program Files, /usr, /System, .git gibi sistem klasörleri taranmaz.
+## Windows'ta kullanım
+1. Python kurulu değilse https://www.python.org/downloads/ adresinden kurun (kurulumda **Add python.exe to PATH** kutusunu işaretleyin).
+2. **`Calistir.bat`** dosyasına çift tıklayın. Program açılır.
+3. Klasör/disk seçin, **Tara**'ya basın, sonra **Seçilenleri Sil**'e basın.
 
-## Kurulum ve çalıştırma
-```
-pip install -r requirements.txt     # çöp kutusu desteği için (send2trash)
-python -m yinelenen_temizleyici     # arayüz (Tkinter; Python ile birlikte gelir)
-```
-Komut satırı:
-```
-python -m yinelenen_temizleyici.cli ~/Resimler --tur foto          # sadece listele
-python -m yinelenen_temizleyici.cli ~/Resimler --tur foto --sil    # çöp kutusuna gönder
-```
-Türler: `hepsi`, `foto`, `belge`, `foto+belge`.
+İsterseniz tek dosyalık program üretin: **`Exe_Olustur.bat`** çalıştırın, `dist\YinelenenTemizleyici.exe` oluşur (Python gerektirmez).
 
-Test: `pip install pytest && pytest`
+## Güvenlik
+- İçeriği birebir aynı dosyalar yinelenen sayılır (SHA-256). Her gruptan biri **tutulur**; çift tıklayarak değiştirebilirsiniz.
+- Silme varsayılan olarak **Geri Dönüşüm Kutusu**'na yapılır. Kalıcı silme ayrı bir kutucuktur.
+- Bir grubun tüm kopyaları asla silinmez. Windows, Program Files vb. sistem klasörleri taranmaz.
+
+## Diğer
+```
+python -m yinelenen_temizleyici                          # arayüz
+python -m yinelenen_temizleyici.cli KLASÖR --tur foto    # komut satırı (--sil ile siler)
+pytest                                                   # testler
+```
