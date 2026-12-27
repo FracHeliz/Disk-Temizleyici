@@ -1,7 +1,9 @@
 """Tkinter arayüzü."""
 from __future__ import annotations
 
+import os
 import queue
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -32,9 +34,9 @@ class App(tk.Tk):
         self.combo.grid(row=0, column=1, padx=4, sticky="we")
         ttk.Button(top, text="Gözat…", command=self._browse).grid(row=0, column=2)
         ttk.Label(top, text="Tür:").grid(row=0, column=3, padx=(12, 2))
-        self.kind = tk.StringVar(value="foto+belge")
-        ttk.Combobox(top, textvariable=self.kind, width=11, state="readonly",
-                     values=["hepsi", "foto", "belge", "foto+belge"]).grid(row=0, column=4)
+        self.kind = tk.StringVar(value="foto+video")
+        ttk.Combobox(top, textvariable=self.kind, width=16, state="readonly",
+                     values=["hepsi", "foto", "video", "foto+video", "belge", "foto+video+belge"]).grid(row=0, column=4)
         self.scan_btn = ttk.Button(top, text="Tara", command=self._scan)
         self.scan_btn.grid(row=0, column=5, padx=6)
         top.columnconfigure(1, weight=1)
@@ -46,15 +48,17 @@ class App(tk.Tk):
 
         mid = ttk.Frame(self)
         mid.pack(fill="both", expand=True, padx=8)
-        self.tree = ttk.Treeview(mid, columns=("sec", "boyut", "yol"), show="tree headings")
+        self.tree = ttk.Treeview(mid, columns=("sec", "etiket", "boyut", "yol"), show="tree headings")
         self.tree.heading("#0", text="Grup / Dosya")
-        self.tree.heading("sec", text="Silinecek")
+        self.tree.heading("sec", text="Karar")
+        self.tree.heading("etiket", text="Etiket")
         self.tree.heading("boyut", text="Boyut")
         self.tree.heading("yol", text="Yol")
-        self.tree.column("#0", width=200)
-        self.tree.column("sec", width=80, anchor="center")
+        self.tree.column("#0", width=190)
+        self.tree.column("sec", width=70, anchor="center")
+        self.tree.column("etiket", width=200)
         self.tree.column("boyut", width=90, anchor="e")
-        self.tree.column("yol", width=560)
+        self.tree.column("yol", width=420)
         sb = ttk.Scrollbar(mid, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -69,8 +73,10 @@ class App(tk.Tk):
         self.summary = tk.StringVar()
         ttk.Label(bot, textvariable=self.summary).pack(side="left", padx=16)
         ttk.Button(bot, text="Seçilenleri Sil (tek tuş)", command=self._delete).pack(side="right")
-        ttk.Button(bot, text="Otomatik seç", command=self._auto).pack(side="right", padx=6)
-        ttk.Label(self, text="İpucu: çift tıkla = dosyayı sil/tut. Her gruptan en az bir kopya her zaman korunur.",
+        ttk.Button(bot, text="Önerilenleri seç", command=self._auto).pack(side="right", padx=6)
+        ttk.Button(bot, text="Seçimi temizle", command=self._clear).pack(side="right")
+        ttk.Button(bot, text="Dosyayı aç", command=self._open).pack(side="right", padx=6)
+        ttk.Label(self, text="İpucu: çift tıkla = sil/sakla arasında değiştirir. Hiçbir şey sizin onayınız olmadan silinmez.",
                   padding=(8, 0, 8, 6)).pack(fill="x")
 
     def _browse(self):
@@ -88,9 +94,9 @@ class App(tk.Tk):
         ext = core.category_extensions(self.kind.get())
 
         def work():
-            g = core.find_duplicates([Path(root)], ext,
+            g, warns = core.find_all([Path(root)], ext,
                                      progress=lambda m, d, t: self.q.put(("p", m, d, t)))
-            self.q.put(("done", g))
+            self.q.put(("done", g, warns))
         threading.Thread(target=work, daemon=True).start()
 
     def _poll(self):
@@ -104,26 +110,44 @@ class App(tk.Tk):
                 else:
                     self.groups = m[1]
                     self._fill()
+                    if m[2]:
+                        messagebox.showinfo("Bilgi", "\n".join(m[2]))
                     self.scan_btn.state(["!disabled"])
         except queue.Empty:
             pass
         self.after(100, self._poll)
 
+    TITLES = {"birebir": "Birebir aynı", "benzer": "Benzer (boyutu/çözünürlüğü farklı, içeriği aynı)",
+              "gereksiz": "Gereksiz görünen dosyalar"}
+
     def _fill(self):
         self.tree.delete(*self.tree.get_children())
         self.item_path.clear()
         self.checked.clear()
-        for i, g in enumerate(self.groups, 1):
-            gid = self.tree.insert("", "end", open=True,
-                                   text=f"Grup {i} ({len(g.files)} kopya)",
-                                   values=("", core.human_size(g.size), f"Kazanç: {core.human_size(g.wasted)}"))
-            for j, f in enumerate(g.files):
-                iid = self.tree.insert(gid, "end", text=f.name,
-                                       values=("", core.human_size(g.size), str(f)))
-                self.item_path[iid] = f
-        self._auto()
+        n = 0
+        for kind in ("birebir", "benzer", "gereksiz"):
+            gs = [g for g in self.groups if g.kind == kind]
+            if not gs:
+                continue
+            top = self.tree.insert("", "end", open=True, text=f"{self.TITLES[kind]} ({len(gs)})",
+                                   values=("", "", "", f"Kazanılabilir: {core.human_size(sum(g.wasted for g in gs))}"))
+            for g in gs:
+                n += 1
+                if kind == "gereksiz":
+                    parent = top
+                else:
+                    parent = self.tree.insert(top, "end", open=True,
+                                              text=f"Grup {n} ({len(g.files)} dosya)",
+                                              values=("", "", core.human_size(g.size), ""))
+                for f in g.files:
+                    sz = g._sizes.get(f, g.size) if g._sizes else g.size
+                    iid = self.tree.insert(parent, "end", text=f.name,
+                                           values=("", g.notes.get(f, ""), core.human_size(sz), str(f)))
+                    self.item_path[iid] = f
+        self._refresh()
         wasted = sum(g.wasted for g in self.groups)
-        self.status.set(f"{len(self.groups)} yinelenen grup bulundu. Toplam kazanılabilir alan: {core.human_size(wasted)}")
+        self.status.set(f"{len(self.groups)} grup bulundu, kazanılabilir alan: {core.human_size(wasted)}. "
+                        "Hiçbir şey seçili değil: 'Önerilenleri seç' ya da çift tıklayarak siz karar verin.")
 
     def _auto(self):
         self.checked.clear()
@@ -131,10 +155,29 @@ class App(tk.Tk):
             self.checked.update(core.default_selection(g))
         self._refresh()
 
+    def _clear(self):
+        self.checked.clear()
+        self._refresh()
+
+    def _open(self):
+        for iid in self.tree.selection():
+            p = self.item_path.get(iid)
+            if p:
+                if sys.platform.startswith("win"):
+                    os.startfile(p)  # type: ignore[attr-defined]
+                else:
+                    import subprocess
+                    subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(p)])
+                break
+
     def _refresh(self):
         for iid, p in self.item_path.items():
-            self.tree.set(iid, "sec", "🗑 Sil" if p in self.checked else "✓ Tut")
-        size = sum(g.size for g in self.groups for f in g.files if f in self.checked)
+            self.tree.set(iid, "sec", "🗑 Sil" if p in self.checked else "Sakla")
+        size = 0
+        for g in self.groups:
+            for f in g.files:
+                if f in self.checked:
+                    size += g._sizes.get(f, g.size) if g._sizes else g.size
         self.summary.set(f"{len(self.checked)} dosya seçili ({core.human_size(size)})")
 
     def _toggle(self, _e=None):

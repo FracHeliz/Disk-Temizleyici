@@ -8,5 +8,5 @@ if "%PY%"=="" (
   pause
   exit /b 1
 )
-%PY% -c "import send2trash" >nul 2>nul || %PY% -m pip install --quiet --user send2trash
+%PY% -c "import send2trash, PIL, cv2" >nul 2>nul || %PY% -m pip install --quiet --user -r requirements.txt
 where pyw >nul 2>nul && (start "" pyw -m yinelenen_temizleyici) || (start "" %PY% -m yinelenen_temizleyici)

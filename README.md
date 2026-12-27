@@ -9,8 +9,14 @@ Seçtiğiniz klasör veya diskteki **aynı fotoğraf ve belgeleri** bulur, grupl
 
 İsterseniz tek dosyalık program üretin: **`Exe_Olustur.bat`** çalıştırın, `dist\YinelenenTemizleyici.exe` oluşur (Python gerektirmez).
 
+## Neleri bulur?
+Sonuçlar üç başlıkta etiketlenir. **Hiçbir şey kendiliğinden seçilmez ve silinmez**; siz bakıp karar verirsiniz (çift tıkla = Sil/Sakla, ya da **Önerilenleri seç**).
+- **Birebir aynı:** içeriği tıpatıp aynı dosyalar (SHA-256), fotoğraf, video ve belgeler.
+- **Benzer:** boyutu/çözünürlüğü farklı ama aynı görüntü olan fotoğraf ve videolar. En yüksek kalitelisi "Tut" diye önerilir.
+- **Gereksiz görünen:** geçici dosyalar (.tmp, ~$...), Thumbs.db, yarım indirmeler, .bak, .log, boş dosyalar, çok küçük görseller.
+
 ## Güvenlik
-- İçeriği birebir aynı dosyalar yinelenen sayılır (SHA-256). Her gruptan biri **tutulur**; çift tıklayarak değiştirebilirsiniz.
+- Her gruptan biri her zaman korunur.
 - Silme varsayılan olarak **Geri Dönüşüm Kutusu**'na yapılır. Kalıcı silme ayrı bir kutucuktur.
 - Bir grubun tüm kopyaları asla silinmez. Windows, Program Files vb. sistem klasörleri taranmaz.
 

@@ -51,3 +51,26 @@ def test_protected():
     assert core.is_protected(Path("/usr/lib/x"))
     assert core.is_protected(Path("C:/Windows/System32"))
     assert not core.is_protected(Path("/home/u/Resimler"))
+
+
+def test_junk_labels(tmp_path):
+    from yinelenen_temizleyici import junk
+    assert junk.junk_reason(Path("Thumbs.db"), 10)
+    assert junk.junk_reason(Path("a.tmp"), 10)
+    assert junk.junk_reason(Path("a.txt"), 0)
+    assert junk.junk_reason(Path("a.txt"), 100) is None
+
+
+def test_similar_images(tmp_path):
+    import pytest
+    pytest.importorskip("PIL")
+    from PIL import ImageDraw, Image
+    im = Image.new("RGB", (400, 300), "white")
+    d = ImageDraw.Draw(im)
+    d.ellipse((20, 20, 200, 200), fill="red")
+    d.rectangle((220, 100, 380, 280), fill="blue")
+    im.save(tmp_path / "a.png")
+    im.resize((100, 75)).save(tmp_path / "b.png")
+    groups, _ = core.find_all([tmp_path], None, junk=False)
+    sim = [g for g in groups if g.kind == "benzer"]
+    assert len(sim) == 1 and sim[0].files[0].name == "a.png"

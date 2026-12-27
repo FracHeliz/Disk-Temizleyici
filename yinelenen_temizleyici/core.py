@@ -31,6 +31,7 @@ _PROTECTED_POSIX = ("/proc", "/sys", "/dev", "/boot", "/bin", "/sbin", "/usr",
                     "/lib", "/lib64", "/etc", "/var", "/run", "/System",
                     "/Library", "/private", "/Applications", "/snap")
 
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".wmv", ".flv", ".webm", ".m4v", ".3gp", ".mpg", ".mpeg", ".mts"}
 CHUNK = 1024 * 1024
 
 
@@ -53,8 +54,14 @@ def category_extensions(category: str) -> set[str] | None:
         return set(PHOTO_EXT)
     if c in ("belge", "doc"):
         return set(DOC_EXT)
-    if c in ("foto+belge", "medya"):
+    if c in ("video",):
+        return set(VIDEO_EXT)
+    if c in ("foto+video", "medya"):
+        return PHOTO_EXT | VIDEO_EXT
+    if c in ("foto+belge",):
         return PHOTO_EXT | DOC_EXT
+    if c in ("foto+video+belge",):
+        return PHOTO_EXT | VIDEO_EXT | DOC_EXT
     raise ValueError(f"Bilinmeyen kategori: {category}")
 
 
@@ -74,11 +81,19 @@ class DuplicateGroup:
     size: int
     digest: str
     files: list[Path] = field(default_factory=list)
+    kind: str = "birebir"            # birebir | benzer | gereksiz
+    notes: dict = field(default_factory=dict)   # yol -> etiket metni
 
     @property
     def wasted(self) -> int:
         """Her gruptan biri tutulursa kazanılacak alan."""
+        if self.kind == "gereksiz":
+            return sum(self._sizes.get(f, 0) for f in self.files)
+        if self.kind == "benzer":
+            return sum(self._sizes.get(f, 0) for f in self.files[1:])
         return self.size * (len(self.files) - 1)
+
+    _sizes: dict = field(default_factory=dict, repr=False)
 
 
 def iter_files(roots: Iterable[Path], extensions: set[str] | None = None,
@@ -167,8 +182,71 @@ def find_duplicates(roots: Iterable[Path], extensions: set[str] | None = None,
 
 
 def default_selection(group: DuplicateGroup) -> list[Path]:
-    """Varsayılan: ilk dosya (en kısa yol) tutulur, kalanlar silinmek üzere seçilir."""
-    return group.files[1:]
+    """ÖNERİ (kullanıcı onaylamadan silinmez): ilk dosya tutulur, kalanlar önerilir.
+    Gereksiz grubunda hepsi önerilir."""
+    return list(group.files) if group.kind == "gereksiz" else group.files[1:]
+
+
+def find_all(roots, extensions=None, min_size=1, progress=None, stop=None,
+             similar: bool = True, junk: bool = True):
+    """Birebir aynılar + görsel olarak benzerler + gereksizler. (gruplar, uyarılar)"""
+    from . import junk as junk_mod, similar as sim
+    roots = [Path(r) for r in roots]
+    warnings: list[str] = []
+    groups = find_duplicates(roots, extensions, min_size, progress, stop)
+    for g in groups:
+        for i, f in enumerate(g.files):
+            g.notes[f] = "Tut (önerilen)" if i == 0 else "Birebir kopya"
+    in_exact_extra = {f for g in groups for f in g.files[1:]}
+
+    if similar:
+        av = sim.available()
+        media = [p for p in iter_files(roots, extensions, min_size, stop=stop) if p not in in_exact_extra]
+        imgs = [p for p in media if p.suffix.lower() in PHOTO_EXT and p.suffix.lower() not in {".heic", ".heif", ".raw", ".cr2", ".nef", ".arw", ".dng"}]
+        vids = [p for p in media if p.suffix.lower() in VIDEO_EXT]
+        if imgs and not av["foto"]:
+            warnings.append("Benzer fotoğraf eşleştirme için 'pip install pillow' gerekli.")
+            imgs = []
+        if vids and not av["video"]:
+            warnings.append("Benzer video eşleştirme için 'pip install opencv-python-headless' gerekli.")
+            vids = []
+        found = []
+        if imgs:
+            found += [(g, m, "foto") for g, m in sim.find_similar_images(imgs, progress, stop)]
+        if vids:
+            found += [(g, m, "video") for g, m in sim.find_similar_videos(vids, progress, stop)]
+        for files, dims, typ in found:
+            sizes = {}
+            for f in files:
+                try:
+                    sizes[f] = f.stat().st_size
+                except OSError:
+                    sizes[f] = 0
+            files.sort(key=lambda f: (dims[f][0] * dims[f][1], sizes[f]), reverse=True)
+            g = DuplicateGroup(sizes[files[0]], "", files, kind="benzer")
+            g._sizes = sizes
+            for i, f in enumerate(files):
+                w, h = dims[f]
+                g.notes[f] = ("Tut (en yüksek kalite) " if i == 0 else "Benzer, daha düşük kalite ") + f"{w}x{h}"
+            groups.append(g)
+
+    if junk:
+        jf, js, notes = [], {}, {}
+        for p in iter_files(roots, extensions=None, min_size=0, follow_hidden=True, stop=stop):
+            try:
+                sz = p.stat().st_size
+            except OSError:
+                continue
+            r = junk_mod.junk_reason(p, sz)
+            if r:
+                jf.append(p); js[p] = sz; notes[p] = r
+        if jf:
+            g = DuplicateGroup(0, "", jf, kind="gereksiz", notes=notes)
+            g._sizes = js
+            groups.append(g)
+    order = {"birebir": 0, "benzer": 1, "gereksiz": 2}
+    groups.sort(key=lambda g: (order[g.kind], -g.wasted))
+    return groups, warnings
 
 
 # ---------------------------------------------------------------- silme
@@ -207,12 +285,12 @@ def delete_files(paths: Iterable[Path], permanent: bool = False,
 
     Güvenlik: bir grubun tüm kopyaları asla silinmez; en az biri kalır.
     """
-    paths = [Path(p) for p in paths]
+    paths = list(dict.fromkeys(Path(p) for p in paths))
     selected = set(paths)
     blocked: set[Path] = set()
     if groups:
         for g in groups:
-            if all(f in selected for f in g.files):
+            if g.kind != "gereksiz" and all(f in selected for f in g.files):
                 keep = g.files[0]
                 blocked.add(keep)
     ok: list[Path] = []
