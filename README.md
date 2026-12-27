@@ -7,7 +7,7 @@ Seçtiğiniz klasör veya diskteki **aynı fotoğraf ve belgeleri** bulur, grupl
 2. **`Calistir.bat`** dosyasına çift tıklayın. Program açılır.
 3. Klasör/disk seçin, **Tara**'ya basın, sonra **Seçilenleri Sil**'e basın.
 
-İsterseniz tek dosyalık program üretin: **`Exe_Olustur.bat`** çalıştırın, `dist\YinelenenTemizleyici.exe` oluşur (Python gerektirmez).
+İnternet/Python yoksa: GitHub **Releases** sayfasındaki hazır `YinelenenTemizleyici.exe` dosyasını indirip çalıştırın (Python gerektirmez). Kendiniz üretmek isterseniz `Exe_Olustur.bat` çalıştırın.
 
 ## Neleri bulur?
 Sonuçlar üç başlıkta etiketlenir. **Hiçbir şey kendiliğinden seçilmez ve silinmez**; siz bakıp karar verirsiniz (çift tıkla = Sil/Sakla, ya da **Önerilenleri seç**).

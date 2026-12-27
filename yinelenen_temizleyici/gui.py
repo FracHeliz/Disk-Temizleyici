@@ -41,7 +41,15 @@ class App(tk.Tk):
         self.scan_btn.grid(row=0, column=5, padx=6)
         top.columnconfigure(1, weight=1)
 
+        from . import similar
+        av = similar.available()
+        missing = [n for n, ok in (("fotoğraf", av["foto"]), ("video", av["video"])) if not ok]
         self.status = tk.StringVar(value="Bir klasör seçip Tara'ya basın.")
+        if missing:
+            ttk.Label(self, foreground="#b45309", padding=(8, 4),
+                      text="Not: Eklenti kurulu olmadığı için " + " ve ".join(missing) +
+                      " için yalnızca birebir aynı dosyalar bulunur (benzer eşleştirme kapalı). "
+                      "İnternet olunca Calistir.bat'ı yeniden çalıştırın.").pack(fill="x")
         ttk.Label(self, textvariable=self.status, padding=(8, 0)).pack(fill="x")
         self.bar = ttk.Progressbar(self, mode="determinate")
         self.bar.pack(fill="x", padx=8, pady=4)

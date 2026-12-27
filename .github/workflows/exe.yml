@@ -1,0 +1,26 @@
+name: Windows exe
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyinstaller -r requirements.txt
+      - run: pyinstaller --noconfirm --onefile --windowed --hidden-import send2trash --name YinelenenTemizleyici run_app.py
+      - uses: actions/upload-artifact@v4
+        with: { name: YinelenenTemizleyici, path: dist/YinelenenTemizleyici.exe }
+      - name: Release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          case "$GITHUB_REF" in refs/tags/*) ;; *) TAG="son-surum";; esac
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Windows icin hazir program: YinelenenTemizleyici.exe (Python gerektirmez)" --target "$GITHUB_SHA"
+          gh release upload "$TAG" dist/YinelenenTemizleyici.exe --clobber
