@@ -12,6 +12,7 @@ def mk(p: Path, data: bytes):
 def test_find_and_delete(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(core, "move_to_trash", lambda p: p.unlink())
     mk(tmp_path / "a/foto.jpg", b"AAAA" * 100)
     mk(tmp_path / "b/foto_kopya.jpg", b"AAAA" * 100)
     mk(tmp_path / "b/baska.jpg", b"AAAB" * 100)   # aynı boyut, farklı içerik
